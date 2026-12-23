@@ -147,7 +147,6 @@ def import_feed(
 
 
 class Schedule:
-
     def __init__(self, path: Path):
         self.path = path
         self._db = sqlite3.connect(path, check_same_thread=False)
