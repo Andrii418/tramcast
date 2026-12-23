@@ -1,0 +1,4 @@
+# Same line endings on every computer. Windows needs CRLF in .bat files.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TramCast: Kraków na żywo</title>
+  <meta name="description" content="Mapa krakowskich tramwajów i autobusów na żywo, z opóźnieniami.">
+  <meta name="theme-color" content="#0b0f16">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+        integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+          integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <div id="map" role="application" aria-label="Mapa pojazdów w Krakowie"></div>
+
+  <main class="panel" aria-label="Przegląd">
+    <header>
+      <h1>Tram<span>Cast</span></h1>
+      <p id="status" role="status">Łączę się z serwerem…</p>
+    </header>
+
+    <section class="punctuality" aria-label="Punktualność">
+      <div class="bar" aria-hidden="true">
+        <i data-level="ontime"></i><i data-level="late"></i><i data-level="verylate"></i>
+      </div>
+      <dl>
+        <div data-level="ontime"><dt>na czas</dt><dd>–</dd></div>
+        <div data-level="late"><dt>2–5 min</dt><dd>–</dd></div>
+        <div data-level="verylate"><dt>ponad 5 min</dt><dd>–</dd></div>
+      </dl>
+      <p id="unknown"></p>
+    </section>
+
+    <form class="filters" role="search">
+      <label class="search">
+        <span class="visually-hidden">Numer linii</span>
+        <input id="line" type="search" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Nr linii">
+      </label>
+      <fieldset>
+        <legend class="visually-hidden">Rodzaj pojazdu</legend>
+        <label><input type="radio" name="type" value="all" checked><span>Wszystkie</span></label>
+        <label><input type="radio" name="type" value="tram"><span>Tramwaje</span></label>
+        <label><input type="radio" name="type" value="bus"><span>Autobusy</span></label>
+      </fieldset>
+    </form>
+
+    <section class="ranking">
+      <h2 id="ranking-title">Najbardziej spóźnione</h2>
+      <ol id="ranking"></ol>
+    </section>
+
+    <footer>
+      <p id="history"></p>
+      <p>Dane: <a href="https://gtfs.ztp.krakow.pl/" rel="noopener" target="_blank">ZTP w Krakowie</a>,
+        <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" rel="noopener" target="_blank">CC BY 4.0</a></p>
+    </footer>
+  </main>
+
+  <aside id="details" class="details" aria-label="Wybrany pojazd" hidden>
+    <button id="close" type="button" aria-label="Zamknij szczegóły">×</button>
+    <div class="heading">
+      <span id="d-line" class="line"></span>
+      <div><p id="d-kind" class="kind"></p><h2 id="d-headsign"></h2></div>
+    </div>
+    <p id="d-delay" class="delay"></p>
+    <h3>Następne przystanki</h3>
+    <ol id="d-stops"></ol>
+    <p id="d-note" class="note"></p>
+  </aside>
+</body>
+</html>

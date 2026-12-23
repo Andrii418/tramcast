@@ -1,0 +1,11 @@
+services:
+  tramcast:
+    build: .
+    ports:
+      - "8000:8000"          # your computer : container
+    volumes:
+      - history:/srv/data    # databases survive when the container is replaced
+    restart: unless-stopped
+
+volumes:
+  history:
