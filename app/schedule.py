@@ -1,10 +1,13 @@
 import csv
+import gzip
 import io
 import json
 import logging
+import shutil
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -14,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import DATA_DIR, FEED_URL, FEEDS, TIMEZONE, USER_AGENT
+from .config import DATA_DIR, FEED_URL, FEEDS, TIMETABLE_URL, TIMEZONE, USER_AGENT
 from .delays import ScheduledStop, parse_gtfs_time
 
 log = logging.getLogger(__name__)
@@ -186,40 +189,74 @@ def remote_version(client: httpx.Client) -> str:
     return "|".join(stamps)
 
 
+def still_valid(built: str, wanted: str) -> bool:
+    built_day, _, built_files = built.partition("|")
+    wanted_day, _, wanted_files = wanted.partition("|")
+    age = date.fromisoformat(wanted_day) - date.fromisoformat(built_day)
+    return built_files == wanted_files and 0 <= age.days <= 1
+
+
+def download_ready(client: httpx.Client, wanted: str, target: Path) -> bool:
+    if not TIMETABLE_URL:
+        return False
+    try:
+        with tempfile.TemporaryFile() as file:
+            with client.stream("GET", TIMETABLE_URL, follow_redirects=True) as response:
+                response.raise_for_status()
+                for chunk in response.iter_bytes():
+                    file.write(chunk)
+            file.seek(0)
+            with gzip.open(file) as packed, target.open("wb") as unpacked:
+                shutil.copyfileobj(packed, unpacked)
+        ready = Schedule(target)
+        ready.close()
+        return still_valid(ready.version, wanted)
+    except (httpx.HTTPError, OSError, EOFError, zlib.error, sqlite3.Error) as error:
+        log.info("No ready timetable: %s", type(error).__name__)
+        return False
+
+
+def build(client: httpx.Client, version: str, target: Path) -> None:
+    today = datetime.now(TIMEZONE).date()
+    days = [today + timedelta(days=offset) for offset in (-1, 0, 1)]
+    db = sqlite3.connect(target)
+    try:
+        db.executescript("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;" + SCHEMA)
+        for feed in FEEDS:
+            with tempfile.TemporaryFile() as file:
+                with client.stream("GET", f"{FEED_URL}/GTFS_KRK_{feed}.zip") as response:
+                    response.raise_for_status()
+                    for chunk in response.iter_bytes():
+                        file.write(chunk)
+                with zipfile.ZipFile(file) as archive:
+                    trips = import_feed(db, archive, feed, days)
+            log.info("Timetable %s: imported %d trips", feed, trips)
+        db.execute("INSERT INTO meta VALUES ('version', ?)", (version,))
+        db.commit()
+    finally:
+        db.close()
+
+
 def load_schedule(current: Schedule | None = None) -> Schedule | None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with httpx.Client(timeout=60, headers={"User-Agent": USER_AGENT}) as client:
         version = remote_version(client)
-        if current and current.version == version:
+        if current and still_valid(current.version, version):
             return None
 
         for path in sorted(DATA_DIR.glob("schedule-*.db"), reverse=True):
             saved = Schedule(path)
-            if saved.version == version:
+            if still_valid(saved.version, version):
                 return saved
             saved.close()
 
-        today = datetime.now(TIMEZONE).date()
-        days = [today + timedelta(days=offset) for offset in (-1, 0, 1)]
         name = f"schedule-{datetime.now(TIMEZONE):%Y%m%d-%H%M%S}.db"
         building = DATA_DIR / f"{name}.building"
-        building.unlink(missing_ok=True)
-        db = sqlite3.connect(building)
-        try:
-            db.executescript("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;" + SCHEMA)
-            for feed in FEEDS:
-                with tempfile.TemporaryFile() as file:
-                    with client.stream("GET", f"{FEED_URL}/GTFS_KRK_{feed}.zip") as response:
-                        response.raise_for_status()
-                        for chunk in response.iter_bytes():
-                            file.write(chunk)
-                    with zipfile.ZipFile(file) as archive:
-                        trips = import_feed(db, archive, feed, days)
-                log.info("Timetable %s: imported %d trips", feed, trips)
-            db.execute("INSERT INTO meta VALUES ('version', ?)", (version,))
-            db.commit()
-        finally:
-            db.close()
+        if download_ready(client, version, building):
+            log.info("Downloaded a ready timetable")
+        else:
+            building.unlink(missing_ok=True)
+            build(client, version, building)
 
     building.rename(DATA_DIR / name)
     return Schedule(DATA_DIR / name)

@@ -51,8 +51,8 @@ pip install -r requirements.txt
 uvicorn app.main:app
 ```
 
-With Docker: `docker compose up --build`. Then open http://localhost:8000. The first
-start of each day imports the timetable, which usually takes under a minute. No API keys needed.
+With Docker: `docker compose up --build`. Then open http://localhost:8000. No API
+keys needed.
 
 ## Tests
 
@@ -70,6 +70,11 @@ ZTP live files ──► realtime.py ─┐
 ZTP timetable ──► schedule.py ──┘      │
                   delays.py (maths) ───┴─► history.py ──► history.db
 ```
+
+Importing the timetable means reading over 800,000 rows, which is slow on a small server.
+GitHub Actions checks every hour whether it has changed and publishes a ready database, so
+the app only downloads one file. If that file is missing or out of date, the app imports the
+timetable itself. In a local test this cut the CPU time of a start from 9.3 to 2.2 seconds.
 
 Python, FastAPI, SQLite, Protocol Buffers (GTFS-Realtime), MapLibre GL, Canvas, pytest.
 

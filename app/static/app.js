@@ -370,7 +370,7 @@ function update(list) {
 
 function renderStatus(data) {
   const count = data.vehicles.length;
-  if (!data.ready) return showStatus("Wczytuję rozkład jazdy, to potrwa do minuty…");
+  if (!data.ready) return showStatus("Wczytuję rozkład jazdy, to może chwilę potrwać…");
   if (Date.now() / 1000 - data.updated > 120) {
     return showStatus(`ZTP nie wysyła nowych danych od ${clock.format(data.updated * 1000)}`, true);
   }

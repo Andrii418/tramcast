@@ -1,7 +1,9 @@
+import gzip
 import sqlite3
 import zipfile
 from datetime import date
 
+import httpx
 import pytest
 from google.transit import gtfs_realtime_pb2
 
@@ -72,7 +74,6 @@ def test_only_trips_running_that_day_are_imported(tmp_path):
     db = sqlite3.connect(tmp_path / "schedule.db")
     db.executescript(schedule.SCHEMA)
     with zipfile.ZipFile(tmp_path / "gtfs.zip") as archive:
-        # 23 December 2026 is a Wednesday.
         assert schedule.import_feed(db, archive, "T", [date(2026, 12, 23)]) == 1
     db.execute("INSERT INTO meta VALUES ('version', 'test')")
     db.commit()
@@ -88,3 +89,43 @@ def test_only_trips_running_that_day_are_imported(tmp_path):
     assert timetable.shape(trip.shape_id) == [[19.96, 50.06], [19.95, 50.0]]
     assert timetable.trip("T:t2") is None
     timetable.close()
+
+
+FILES_STAMP = "Tue, 22 Dec 2026|Mon, 21 Dec 2026|Mon, 21 Dec 2026"
+
+
+@pytest.mark.parametrize(
+    ("wanted", "valid"),
+    [
+        (f"2026-12-23|{FILES_STAMP}", True),
+        (f"2026-12-24|{FILES_STAMP}", True),
+        (f"2026-12-25|{FILES_STAMP}", False),
+        (f"2026-12-22|{FILES_STAMP}", False),
+        ("2026-12-23|Wed, 23 Dec 2026|Mon, 21 Dec 2026|Mon, 21 Dec 2026", False),
+    ],
+)
+def test_timetable_is_valid_for_two_days_unless_ztp_changes_it(wanted, valid):
+    assert schedule.still_valid(f"2026-12-23|{FILES_STAMP}", wanted) is valid
+
+
+def packed_timetable(folder, version: str) -> bytes:
+    db = sqlite3.connect(folder / "packed.db")
+    db.executescript(schedule.SCHEMA)
+    db.execute("INSERT INTO meta VALUES ('version', ?)", (version,))
+    db.commit()
+    db.close()
+    return gzip.compress((folder / "packed.db").read_bytes())
+
+
+@pytest.mark.parametrize("problem", [None, "missing", "cut", "old"])
+def test_ready_timetable_is_used_only_when_it_is_good(tmp_path, monkeypatch, problem):
+    monkeypatch.setattr(schedule, "TIMETABLE_URL", "https://example.test/timetable.db.gz")
+    version = f"2026-12-23|{FILES_STAMP}"
+    body = packed_timetable(tmp_path, "2026-12-01|old files" if problem == "old" else version)
+    if problem == "cut":
+        body = body[: len(body) // 2]
+    status = 404 if problem == "missing" else 200
+    transport = httpx.MockTransport(lambda request: httpx.Response(status, content=body))
+    with httpx.Client(transport=transport) as client:
+        used = schedule.download_ready(client, version, tmp_path / "ready.db")
+    assert used is (problem is None)
