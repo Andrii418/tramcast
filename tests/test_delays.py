@@ -20,11 +20,13 @@ def at(text: str) -> int:
 
 
 def stop(sequence: int, stop_id: str, departure: str) -> ScheduledStop:
-    return ScheduledStop(sequence, stop_id, stop_id.upper(), parse_gtfs_time(departure))
+    return ScheduledStop(
+        sequence, stop_id, stop_id.upper(), parse_gtfs_time(departure), 50.06, 19.94
+    )
 
 
 def upcoming(sequence: int, delay: int | None = 0, announced: int | None = 1000) -> UpcomingStop:
-    return UpcomingStop(sequence, "x", "X", 1000, announced, delay)
+    return UpcomingStop(sequence, "x", "X", 1000, announced, delay, 50.06, 19.94)
 
 
 TRIP = [stop(1, "a", "10:00:00"), stop(2, "b", "10:05:00"), stop(3, "c", "10:10:00")]
@@ -88,4 +90,18 @@ def test_no_live_times_means_no_delay():
     ],
 )
 def test_only_vehicles_on_the_way_have_a_trustworthy_delay(stops, expected):
-    assert trip_phase(stops, now=1000) == expected
+    assert trip_phase(stops, 50.06, 19.94, now=1000) == expected
+
+
+@pytest.mark.parametrize(
+    ("latitude", "announced", "expected"),
+    [
+        (50.05, 1000, "running"),
+        (50.01, 1000, "unknown"),
+        (50.01, 900, "unknown"),
+        (50.01, 1000 + 240, "running"),
+    ],
+)
+def test_vehicle_too_far_from_its_next_stop_has_no_delay(latitude, announced, expected):
+    stops = [upcoming(9, 300, announced), upcoming(10)]
+    assert trip_phase(stops, latitude, 19.94, now=1000) == expected

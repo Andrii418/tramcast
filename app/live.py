@@ -63,7 +63,7 @@ class Vehicle:
 def join(position: VehiclePosition, trip: Trip, live: list[LiveStop]) -> Vehicle:
     day, upcoming = match_stops(trip.stops, live)
     ahead = [stop for stop in upcoming if stop.sequence >= position.stop_sequence]
-    phase = trip_phase(ahead, position.timestamp)
+    phase = trip_phase(ahead, position.latitude, position.longitude, position.timestamp)
     return Vehicle(
         position=position,
         trip=trip,

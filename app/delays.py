@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from math import cos, hypot, radians
 
 from .config import TIMEZONE
 
@@ -9,6 +10,10 @@ MAX_PLAUSIBLE = 90 * 60
 
 MAX_WAIT_FOR_NEXT_STOP = 15 * 60
 
+MAX_SPEED = 25
+POSITION_TOLERANCE = 1500
+METRES_PER_DEGREE = 111_200
+
 
 @dataclass(frozen=True, slots=True)
 class ScheduledStop:
@@ -16,6 +21,8 @@ class ScheduledStop:
     stop_id: str
     name: str
     departure: int
+    latitude: float
+    longitude: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +39,8 @@ class UpcomingStop:
     scheduled: int
     announced: int | None
     delay: int | None
+    latitude: float
+    longitude: float
 
 
 def parse_gtfs_time(value: str) -> int:
@@ -79,7 +88,14 @@ def match_stops(
             delay = None
         upcoming.append(
             UpcomingStop(
-                stop.sequence, stop.stop_id, stop.name, planned, update.time or None, delay
+                stop.sequence,
+                stop.stop_id,
+                stop.name,
+                planned,
+                update.time or None,
+                delay,
+                stop.latitude,
+                stop.longitude,
             )
         )
     return day, upcoming
@@ -89,7 +105,16 @@ def current_delay(upcoming: Sequence[UpcomingStop]) -> int | None:
     return next((stop.delay for stop in upcoming if stop.delay is not None), None)
 
 
-def trip_phase(upcoming: Sequence[UpcomingStop], now: int) -> str:
+def is_reachable(stop: UpcomingStop, latitude: float, longitude: float, now: int) -> bool:
+    north = (stop.latitude - latitude) * METRES_PER_DEGREE
+    east = (stop.longitude - longitude) * METRES_PER_DEGREE * cos(radians(latitude))
+    seconds_left = max(stop.announced - now, 0)
+    return hypot(north, east) <= POSITION_TOLERANCE + MAX_SPEED * seconds_left
+
+
+def trip_phase(
+    upcoming: Sequence[UpcomingStop], latitude: float, longitude: float, now: int
+) -> str:
     if not upcoming:
         return "unknown"
     nearest = upcoming[0]
@@ -98,5 +123,8 @@ def trip_phase(upcoming: Sequence[UpcomingStop], now: int) -> str:
     if nearest.sequence == 1 or (nearest.sequence == 2 and (nearest.delay or 0) < -60):
         return "waiting"
     if nearest.announced and nearest.announced - now > MAX_WAIT_FOR_NEXT_STOP:
+        return "unknown"
+    timed = next((stop for stop in upcoming if stop.delay is not None), None)
+    if timed and not is_reachable(timed, latitude, longitude, now):
         return "unknown"
     return "running"

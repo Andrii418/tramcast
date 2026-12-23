@@ -58,6 +58,7 @@ the prepared result, so the number of visitors does not affect the load on ZTP s
 | What the feeds contain | How TramCast handles it |
 |---|---|
 | A vehicle parked at the terminus keeps "arriving", so its delay grows every second | Ignores delays on the last leg of a trip |
+| A vehicle can be announced as arriving at a stop that is several kilometres away | Compares the distance with the time left and hides the delay if it is impossible |
 | A vehicle waiting to depart looks several minutes early | Marks it as waiting |
 | Files are replaced while being read, so a download can be empty or cut in half | Retries, then keeps the last good data |
 | Trams send no stop numbers, and some trips visit the same stop twice | Matches stops in travel order |

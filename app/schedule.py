@@ -164,7 +164,7 @@ class Schedule:
             return None
         stops = self._db.execute(
             """
-            SELECT st.sequence, st.stop_id, s.name, st.departure
+            SELECT st.sequence, st.stop_id, s.name, st.departure, s.latitude, s.longitude
             FROM stop_times AS st JOIN stops AS s ON s.id = st.stop_id
             WHERE st.trip = ? ORDER BY st.sequence
             """,

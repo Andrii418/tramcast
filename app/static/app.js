@@ -252,7 +252,7 @@ function renderPanel() {
 
   const rest = visible.length - known.length;
   $("unknown").textContent = rest
-    ? `Szare (${number.format(rest)}): przed odjazdem lub na końcu trasy.`
+    ? `Szare (${number.format(rest)}): przed odjazdem, na końcu trasy lub bez pewnych danych.`
     : "";
 
   const late = known.filter((v) => v.delay >= 120).sort((a, b) => b.delay - a.delay).slice(0, 5);
@@ -302,7 +302,7 @@ async function loadDetails(fresh, fly = false) {
     if (!response.ok) throw new Error(response.status);
     const details = await response.json();
     renderHeading(details);
-    renderStops(details.stops);
+    renderStops(details.stops, details.phase !== "unknown");
     showRoute(details.shape);
   } catch {
     if (id === selectedId && fresh) $("d-stops").replaceChildren(element("li", "", "Nie udało się pobrać przystanków."));
@@ -315,20 +315,22 @@ function renderHeading(v) {
   $("d-kind").textContent = `${KINDS[v.type]} ${v.label}`;
   $("d-headsign").textContent = v.headsign;
   $("d-note").textContent =
-    v.type === "tram"
+    v.phase === "unknown"
+      ? "Dane o przyjeździe nie zgadzają się z położeniem pojazdu, dlatego widać tylko godziny z rozkładu."
+      : v.type === "tram"
       ? "Godziny podaje ZTP. Dla tramwajów zakłada, że spóźnienie do końca trasy się nie zmieni."
       : "Godziny podaje ZTP.";
   $("d-delay").textContent =
     v.delay === null ? PHASES[v.phase] : level(v.delay) === "ontime" && v.delay > -60 ? "Na czas" : delayText(v.delay);
 }
 
-function renderStops(stops) {
+function renderStops(stops, trusted) {
   $("d-stops").replaceChildren(
     ...stops.slice(0, 8).map((stop) => {
       const item = element("li");
       const time = element("time");
       const planned = clock.format(stop.scheduled * 1000);
-      const announced = clock.format((stop.announced ?? stop.scheduled) * 1000);
+      const announced = clock.format(((trusted && stop.announced) || stop.scheduled) * 1000);
       if (planned !== announced) time.append(element("s", "", planned));
       time.append(announced);
       item.append(element("span", "", stop.name), time);

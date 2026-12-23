@@ -16,7 +16,7 @@ def make_vehicle(seen: int):
     start = service_day_start(datetime.fromtimestamp(seen, TIMEZONE).date())
     second = seen - start - 120
     stops = tuple(
-        ScheduledStop(number, f"T:{name}", name, second + (number - 2) * 300)
+        ScheduledStop(number, f"T:{name}", name, second + (number - 2) * 300, 50.06, 19.95)
         for number, name in enumerate(("Start", "Rondo", "Koniec"), 1)
     )
     position = VehiclePosition("T:301", "301", "T", "T:trip", 50.06, 19.95, 90, 2, False, seen)
